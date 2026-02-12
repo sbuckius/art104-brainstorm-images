@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌈 Collaborative Brainstorming</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+body { 
+    font-family: 'Poppins', Arial, sans-serif; 
+    max-width: 1000px; 
+    margin: auto; 
+    padding: 20px; 
+    background: #111; 
+    color: #fff;
+}
+
+h1 { 
+    font-size: 2.5rem; 
+    text-align: center; 
+    color: #ff0000; 
+    text-shadow: 2px 2px 5px #000; 
+}
+
+input, select, button, textarea { 
+    font-size: 1rem; 
+    padding: 10px; 
+    margin: 8px 0; 
+    border-radius: 12px; 
+    border: 2px solid #444; 
+    outline: none; 
+}
+
+input:focus, select:focus, textarea:focus { border-color: #fff; box-shadow: 0 0 10px #fff; }
+
+button { 
+    cursor: pointer; 
+    font-weight: bold; 
+    border: none; 
+    color: #fff; 
+    padding: 10px 15px;
+}
+
+#joinGroupBtn { background: #ff0000; }
+#exportBtn { background: #00ff00; color: #000; }
+#resetBtn { background: #ff00ff; }
+
+.step { 
+    background: #222; 
+    padding: 20px; 
+    margin: 20px 0; 
+    border-radius: 15px; 
+    border-left: 8px solid; 
+    transition: all 0.3s ease;
+}
+
+.step-title { font-weight: 700; font-size: 1.2em; margin-bottom: 12px; color: #fff; }
+
+.avatar { display: inline-block; padding: 10px 15px; margin: 5px; border-radius: 12px; color: #fff; font-weight: bold; }
+
+.leader { border: 3px solid gold; animation: glow 1.5s infinite alternate; }
+@keyframes glow { 0% { box-shadow: 0 0 5px gold; } 100% { box-shadow: 0 0 20px gold; } }
+
+.response-box { border: 3px solid; border-radius: 10px; padding: 12px; background: #333; margin-bottom: 10px; transition: border-color 0.3s; }
+.user-label { font-weight: bold; padding: 5px 8px; border-radius: 5px; display: inline-block; }
+
+#processSelectionDiv select { min-width: 220px; border: 2px solid #fff; background: #111; color: #fff; }
+#processSelectionDiv button { background: #ff00ff; }
+
+textarea { width: 100%; min-height: 60px; resize: vertical; background: #111; color: #fff; border-radius: 8px; padding: 8px; }
+textarea:disabled { background: #333; color: #fff; }
+
+.upload-section { margin-top: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.upload-btn { background: #4a90e2; color: #fff; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; display: inline-block; }
+.upload-btn:hover { background: #357abd; }
+.file-input { display: none; }
+.image-preview { margin-top: 10px; max-width: 100%; border-radius: 8px; position: relative; }
+.image-preview img { max-width: 100%; height: auto; border-radius: 8px; border: 2px solid #4a90e2; }
+.remove-image { position: absolute; top: 5px; right: 5px; background: #ff0000; color: #fff; border: none; border-radius: 50%; width: 25px; height: 25px; cursor: pointer; font-weight: bold; }
+.remove-image:hover { background: #cc0000; }
+.upload-prompt { color: #4a90e2; font-size: 0.9rem; margin-top: 5px; }
+</style>
+</head>
+<body>
+
+<div id="lobbyPage">
+<h1>🧠 Brainstorm Lobby</h1>
+<p>Enter your avatar name:</p>
+<input type="text" id="avatarName" placeholder="Your Name">
+<p>Select group (1–10):</p>
+<select id="groupSelect">
+  <option value="">-- Choose a group --</option>
+  <option value="1">Group 1</option>
+  <option value="2">Group 2</option>
+  <option value="3">Group 3</option>
+  <option value="4">Group 4</option>
+  <option value="5">Group 5</option>
+  <option value="6">Group 6</option>
+  <option value="7">Group 7</option>
+  <option value="8">Group 8</option>
+  <option value="9">Group 9</option>
+  <option value="10">Group 10</option>
+</select>
+<br><br>
+<button id="joinGroupBtn">Join Group</button>
+</div>
+
+<div id="groupPage" style="display:none;">
+<h1 id="groupTitle"></h1>
+<div id="avatars"></div>
+<div id="processSelectionDiv" style="margin:15px 0;"></div>
+<button id="exportBtn">📄 Export PDF</button>
+<button id="resetBtn">🗑️ Reset & Start Over</button>
+<div id="processSteps" style="margin-top: 20px;"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+import { getFirestore, doc, setDoc, getDoc, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js";
+
+const firebaseConfig = {
+
+  apiKey: "AIzaSyA_9BOYmXZ-5miJika9U3k9F-GoBgQiBBQ",
+
+  authDomain: "art104-brainstorm-images.firebaseapp.com",
+
+  projectId: "art104-brainstorm-images",
+
+  storageBucket: "art104-brainstorm-images.firebasestorage.app",
+
+  messagingSenderId: "203068196635",
+
+  appId: "1:203068196635:web:3e01a2d3c77b3df288f5be",
+
+  measurementId: "G-3TP4TZTF8W"
+
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const userColors = ["#ff0000","#ff7f00","#00ff00","#0000ff"];
+let username = "";
+let groupNum = "";
+let currentDocRef = null;
+let isLeader = false;
+let unsubscribe = null;
+
+// ---------- PROCESSES ----------
+const processes = {
+  prosCons: ["List your favorite sketches","List strengths of these sketches","Write pros/cons of these sketches","Select the strongest ideas","Describe refinements to the top ideas.","Summarize the best refined idea."],
+  artistResearch: ["Pick an artist/artwork that you like from your research.","Pick another artist/artwork that you like from your research.","Combine a part from each to make a new idea.","Look at your group members' ideas. Combine something from their ideas with yours.","All: Combine all ideas into one."],  
+  mergeIdeas: ["List all sketches","Pick parts of the ideas to combine.","Describe the combined ideas and how they go together.","Describe refinements to the combined idea.","Adjust the final idea and describe the outcome."],
+  ArticleIdeas: ["List a concept from one of your articles.","Type another concept/theme/idea from one of your articles.","Look at your groups' responses and combine one of them with yours.","Combine another one of your groups' responses with yours.","Combine more or pick the best."],   
+  ranking: ["List criteria that you think should be included in the project.","Rank the sketches","Select the Top 3 ideas.","Eliminate the weak parts of these ideas.","Finalize the details of the best idea."],
+  peerFeedback: ["Present sketches.","Collect feedback from someone about the sketches.","Find common themes in the feedback.","Choose the best ideas based on the feedback.","Refine the best idea."],
+  storytelling: ["Create a short narrative.","Evaluate the clarity and creativity of the story.","Check alignment with other group members' ideas.","Choose the strongest elements of one or more than one story.","Refine the story."],
+  collectiveConcept: ["Each group member contributes a phrase","Combine parts of all contributions","Find interesting connections","Write the final combined sentence with the best parts of the phrases."],
+  sillyMashup: ["Each group member contributes a phrase","Each group member contributes another phrase","Each group member contributes another phrase","Combine all phrases."],
+  technologyMashup: ["Each group member contributes a phrase about technology","Each group member contributes another phrase about technology","Each group member contributes another phrase about technology","Combine all phrases and find a concept."],
+  mindMapping: ["Type the central topic or problem.","Type main ideas related to the topic branching out from the center.","Type supporting details, examples, or related concepts for each main idea.","Type connections, keywords, or associations between ideas.","All: Review all typed ideas and look for new connections or insights and pick an idea that connect them all."],
+  brainwriting: ["Type 2–3 ideas.","Read previous contributions and type additional ideas or build on them.","Type more ideas based on the existing contributions.","Add final ideas to complete the collection.","All: Review all typed ideas together as a group and pick ones that you like best."],
+  roundRobin: ["Type one idea.","Type another idea after reading previous contributions.","Type another new idea.","Type another idea.","All: Look at all of the ideas that are generated, then review and prioritize and select ones that you like best."],
+  SCAMPER: ["Type an idea and change it by 'Substituting' something in the idea.","Type an idea and change it by 'Combining' something in the idea.","Type an idea and change it by 'Modifying' something in the idea..","Type an idea using 'Put to another use', 'Eliminate', and 'Reverse' prompts.","All: Review all typed ideas and select the most interesting ones."],
+  freeAssociation: ["Type the topic clearly in the blank.","Type any ideas that come to mind without judgment.","Type additional ideas freely.","Continue adding any ideas that come to mind.","All: Review all typed ideas, then type ones that you like best."]
+};
+
+// ---------- Rainbow palette ----------
+const rainbowColors = ["#ff0000","#ff7f00","#ffff00","#00ff00","#0000ff","#4b0082","#9400d3"];
+function getStepColor(index){ return rainbowColors[index % rainbowColors.length]; }
+function getUserColor(index){ return rainbowColors[index % rainbowColors.length]; }
+
+// ---------- IMAGE COMPRESSION ----------
+async function compressImage(file, maxWidth = 800, maxHeight = 800, quality = 0.7) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+
+        // Calculate new dimensions
+        if (width > height) {
+          if (width > maxWidth) {
+            height *= maxWidth / width;
+            width = maxWidth;
+          }
+        } else {
+          if (height > maxHeight) {
+            width *= maxHeight / height;
+            height = maxHeight;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        // Convert to base64 with compression
+        const base64 = canvas.toDataURL('image/jpeg', quality);
+        
+        // Check size (Firestore has 1MB doc limit, keep images small)
+        const sizeInKB = Math.round((base64.length * 3) / 4 / 1024);
+        if (sizeInKB > 200) {
+          alert(`Image is ${sizeInKB}KB. Try a smaller image or lower quality.`);
+          reject(new Error('Image too large'));
+          return;
+        }
+        
+        resolve(base64);
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// ---------- JOIN GROUP ----------
+document.getElementById("joinGroupBtn").addEventListener("click", async () => {
+  username = document.getElementById("avatarName").value.trim();
+  groupNum = document.getElementById("groupSelect").value;
+  if(!username||!groupNum){ alert("Please enter your name and select a group!"); return; }
+
+  currentDocRef = doc(db,"groups",`group_${groupNum}`);
+  const snap = await getDoc(currentDocRef);
+
+  if(!snap.exists()){
+    await setDoc(currentDocRef,{members:[{name:username,color:getUserColor(0),leader:true}],processName:"",steps:[]});
+    isLeader = true;
+  } else {
+    const data=snap.data();
+    const existingMember = data.members.find(m=>m.name===username);
+    if(existingMember){ isLeader=existingMember.leader; } 
+    else {
+      if(data.members.length>=4){ alert("Group is full!"); return; }
+      const newMembers=[...data.members,{name:username,color:getUserColor(data.members.length),leader:false}];
+      await setDoc(currentDocRef,{...data,members:newMembers});
+      isLeader=false;
+    }
+  }
+
+  document.getElementById("lobbyPage").style.display="none";
+  document.getElementById("groupPage").style.display="block";
+  document.getElementById("groupTitle").textContent=`Group ${groupNum}`;
+  startListening();
+});
+
+// ---------- LISTEN & UPDATE ----------
+function startListening(){
+  unsubscribe=onSnapshot(currentDocRef,snap=>{
+    if(!snap.exists()) return;
+    const data=snap.data();
+    updateUI(data);
+  });
+}
+
+function updateUI(data){
+  // avatars
+  const avatarsDiv=document.getElementById("avatars"); avatarsDiv.innerHTML="";
+  data.members.forEach((m,i)=>{
+    const span=document.createElement("span");
+    span.className="avatar"; span.style.backgroundColor=m.color;
+    if(m.leader) span.classList.add("leader");
+    span.textContent=m.name+(m.leader?" 👑":"");
+    avatarsDiv.appendChild(span);
+  });
+
+  // process selection
+  const processDiv=document.getElementById("processSelectionDiv");
+  if(isLeader && !data.processName){
+    processDiv.innerHTML=`<strong>Choose a process:</strong><br>
+      <select id="processSelect" style="margin:5px 0;">
+        <option value="">-- Select Process --</option>
+        ${Object.keys(processes).map(k=>`<option value="${k}">${k}</option>`).join('')}
+      </select>
+      <button id="startBtn">▶️ Start</button>`;
+    document.getElementById("startBtn").addEventListener("click", async ()=>{
+      const selected=document.getElementById("processSelect").value;
+      if(!selected){ alert("Select a process first!"); return; }
+      const steps=processes[selected].map(text=>{
+        const responses={}; 
+        data.members.forEach(m=>{
+          responses[m.name]={text:"", image:""};
+        });
+        return {text,responses};
+      });
+      await setDoc(currentDocRef,{...data,processName:selected,steps:steps});
+    });
+  } else if(data.processName){ processDiv.innerHTML=`<strong>Process:</strong> ${data.processName}`; renderSteps(data); }
+  else { processDiv.innerHTML="⏳ Waiting for leader to select a process..."; }
+}
+
+// ---------- RENDER STEPS ----------
+function renderSteps(data){
+  const stepsDiv=document.getElementById("processSteps"); stepsDiv.innerHTML="";
+  if(!data.steps||!Array.isArray(data.steps)){ stepsDiv.innerHTML='<p style="color:red;padding:20px;background:#333;border-radius:8px;">❌ Data error. Click "Reset & Start Over".</p>'; return; }
+
+  data.steps.forEach((step,stepIdx)=>{
+    const stepDiv=document.createElement("div"); stepDiv.className="step"; stepDiv.style.borderLeftColor=getStepColor(stepIdx);
+    const titleDiv=document.createElement("div"); titleDiv.className="step-title"; titleDiv.textContent=`${stepIdx+1}. ${step.text}`;
+    stepDiv.appendChild(titleDiv);
+
+    const responsesDiv=document.createElement("div"); responsesDiv.className="responses";
+    data.members.forEach((member,i)=>{
+      const box=document.createElement("div"); box.className="response-box"; box.style.borderColor=getUserColor(i);
+      const label=document.createElement("div"); label.className="user-label"; label.textContent=member.name; box.appendChild(label);
+
+      // Get response data (handle both old string format and new object format)
+      let responseData = step.responses[member.name];
+      let textValue = "";
+      let imageValue = "";
+      
+      if (typeof responseData === 'string') {
+        textValue = responseData;
+      } else if (responseData && typeof responseData === 'object') {
+        textValue = responseData.text || "";
+        imageValue = responseData.image || "";
+      }
+
+      const textarea=document.createElement("textarea");
+      textarea.value=textValue;
+      textarea.placeholder=member.name===username?"Type here...":"";
+      
+      if(member.name===username){
+        textarea.addEventListener("blur", async ()=>{
+          const newData={...data}; 
+          newData.steps[stepIdx].responses[member.name]={
+            text: textarea.value,
+            image: imageValue
+          };
+          await setDoc(currentDocRef,newData);
+        });
+      } else { textarea.disabled=true; }
+      box.appendChild(textarea);
+
+      // IMAGE UPLOAD SECTION
+      if(member.name===username){
+        const uploadSection = document.createElement("div");
+        uploadSection.className = "upload-section";
+        
+        const fileInput = document.createElement("input");
+        fileInput.type = "file";
+        fileInput.accept = "image/*";
+        fileInput.className = "file-input";
+        fileInput.id = `file-${stepIdx}-${i}`;
+        
+        const uploadLabel = document.createElement("label");
+        uploadLabel.className = "upload-btn";
+        uploadLabel.textContent = imageValue ? "📷 Change Sketch" : "📷 Upload Sketch";
+        uploadLabel.setAttribute("for", `file-${stepIdx}-${i}`);
+        
+        const uploadPrompt = document.createElement("div");
+        uploadPrompt.className = "upload-prompt";
+        uploadPrompt.textContent = imageValue ? "✓ Sketch uploaded" : "💡 Upload a sketch (optional)";
+        
+        fileInput.addEventListener("change", async (e) => {
+          const file = e.target.files[0];
+          if(!file) return;
+          
+          try {
+            uploadLabel.textContent = "⏳ Compressing...";
+            const base64 = await compressImage(file);
+            
+            const newData = {...data};
+            newData.steps[stepIdx].responses[member.name] = {
+              text: textarea.value,
+              image: base64
+            };
+            await setDoc(currentDocRef, newData);
+            
+            uploadLabel.textContent = "📷 Change Sketch";
+            uploadPrompt.textContent = "✓ Sketch uploaded";
+            alert("✓ Sketch uploaded successfully!");
+          } catch(err) {
+            console.error(err);
+            uploadLabel.textContent = "📷 Upload Sketch";
+          }
+        });
+        
+        uploadSection.appendChild(fileInput);
+        uploadSection.appendChild(uploadLabel);
+        uploadSection.appendChild(uploadPrompt);
+        box.appendChild(uploadSection);
+      }
+
+      // IMAGE PREVIEW
+      if(imageValue){
+        const previewDiv = document.createElement("div");
+        previewDiv.className = "image-preview";
+        
+        const img = document.createElement("img");
+        img.src = imageValue;
+        img.alt = `${member.name}'s sketch`;
+        previewDiv.appendChild(img);
+        
+        if(member.name===username){
+          const removeBtn = document.createElement("button");
+          removeBtn.className = "remove-image";
+          removeBtn.textContent = "×";
+          removeBtn.title = "Remove image";
+          removeBtn.addEventListener("click", async () => {
+            if(confirm("Remove this sketch?")){
+              const newData = {...data};
+              newData.steps[stepIdx].responses[member.name] = {
+                text: textarea.value,
+                image: ""
+              };
+              await setDoc(currentDocRef, newData);
+            }
+          });
+          previewDiv.appendChild(removeBtn);
+        }
+        
+        box.appendChild(previewDiv);
+      }
+
+      responsesDiv.appendChild(box);
+    });
+
+    stepDiv.appendChild(responsesDiv); stepsDiv.appendChild(stepDiv);
+  });
+}
+
+// RESET
+document.getElementById("resetBtn").addEventListener("click", async ()=>{
+  if(!currentDocRef) return;
+  if(confirm("⚠️ Delete ALL group data and start fresh?")){
+    if(unsubscribe) unsubscribe();
+    await deleteDoc(currentDocRef); location.reload();
+  }
+});
+
+// EXPORT PDF
+document.getElementById("exportBtn").addEventListener("click", async ()=>{
+  if(!currentDocRef) return;
+  const snap=await getDoc(currentDocRef);
+  if(!snap.exists()){ alert("No data found!"); return; }
+  const data=snap.data();
+  if(!data.processName||!data.steps||!Array.isArray(data.steps)){ alert("No process started yet!"); return; }
+  
+  const { jsPDF }=window.jspdf; 
+  const pdf=new jsPDF(); 
+  let y=20;
+  
+  pdf.setFontSize(18); 
+  pdf.setFont(undefined,'bold'); 
+  pdf.text(`Group ${groupNum} - ${data.processName}`,20,y); 
+  y+=15;
+  
+  data.steps.forEach((step,idx)=>{
+    if(y>260){ pdf.addPage(); y=20; }
+    pdf.setFontSize(14); 
+    pdf.setFont(undefined,'bold'); 
+    pdf.text(`${idx+1}. ${step.text}`,20,y); 
+    y+=10;
+    pdf.setFontSize(11); 
+    pdf.setFont(undefined,'normal');
+    
+    data.members.forEach(member=>{
+      const response=step.responses[member.name];
+      let textContent = "";
+      let imageData = "";
+      
+      if(typeof response === 'string'){
+        textContent = response;
+      } else if(response && typeof response === 'object'){
+        textContent = response.text || "";
+        imageData = response.image || "";
+      }
+      
+      if(textContent && textContent.trim()){
+        const lines=pdf.splitTextToSize(`${member.name}: ${textContent}`,170);
+        if(y+lines.length*6>280){ pdf.addPage(); y=20; }
+        pdf.text(lines,25,y); 
+        y+=lines.length*6+3;
+      }
+      
+      if(imageData){
+        if(y+60>280){ pdf.addPage(); y=20; }
+        try {
+          pdf.addImage(imageData, 'JPEG', 25, y, 80, 60);
+          y+=65;
+        } catch(err){
+          console.error("Error adding image to PDF:", err);
+        }
+      }
+    });
+    y+=8;
+  });
+  
+  pdf.save(`Group${groupNum}_${data.processName}.pdf`);
+});
+</script>
+</body>
+</html>
